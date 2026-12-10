@@ -78,3 +78,33 @@ kubectl apply -f ../k8s/service.yaml
 kubectl get all -n ml-inference-studentNN
 curl http://localhost/infer
 ```
+
+## Обновление до v2.0
+
+Из корня репозитория соберите образ и примените новый манифест Deployment.
+Namespace и Service создаются при первом развёртывании. Встроенный кластер
+Docker Desktop с kubeadm использует локальные образы. Для minikube после сборки
+выполните `minikube image load inference-api:v2.0`.
+
+```powershell
+docker build -t inference-api:v2.0 stages/02-size-param/app
+kubectl apply -f stages/02-size-param/k8s/deployment.yaml
+kubectl rollout status deployment/inference-api -n ml-inference-student01
+kubectl rollout history deployment/inference-api -n ml-inference-student01
+
+curl.exe http://localhost/health
+curl.exe "http://localhost/infer?size=sentence"
+curl.exe "http://localhost/infer?size=paragraph"
+curl.exe "http://localhost/infer?size=text"
+```
+
+`/infer` без `size` возвращает одну фразу. Допустимые значения параметра:
+`sentence`, `paragraph`, `text`. Для любого другого значения API возвращает HTTP 422.
+Проба готовности проверяет `/health` на порту 8000. В minikube можно открыть
+сервис локально командой `kubectl port-forward -n ml-inference-student01 svc/inference-api 8080:80`
+и выполнять запросы через `http://localhost:8080`.
+
+Для кластера k3d импортируйте каждый собранный образ перед его развёртыванием,
+например `k3d image import inference-api:v2.0 --cluster amo-lab6 --mode direct`.
+При сопоставлении `127.0.0.1:18087:80@loadbalancer` запросы выполняются через
+`http://127.0.0.1:18087`.
