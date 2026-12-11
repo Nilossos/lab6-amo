@@ -108,3 +108,34 @@ curl.exe "http://localhost/infer?size=text"
 например `k3d image import inference-api:v2.0 --cluster amo-lab6 --mode direct`.
 При сопоставлении `127.0.0.1:18087:80@loadbalancer` запросы выполняются через
 `http://127.0.0.1:18087`.
+
+## Вариант А — прогноз выживания на «Титанике»
+
+В `stages/03-titanic` находятся обучающий скрипт, обученная модель
+`app/model.pkl`, FastAPI и манифесты v3.0. У модели шесть исходных признаков
+(`Pclass`, `Sex`, `Age`, `SibSp`, `Parch`, `Fare`). Пол кодируется через
+`pandas.get_dummies`. Если `Age` отсутствует или равен `null`, сервис
+подставляет медиану обучающей выборки. Метка `survived` получается по
+порогу 0,5 для `survival_probability`.
+
+Для сборки можно использовать сохранённую модель. Для повторного обучения
+передайте в скрипт локальный Titanic `train.csv` с колонкой `Survived` и шестью
+признаками. В лабораторной использован файл `lab1/titanic_train.csv` из рабочей
+папки курса. Команды запускаются из корня репозитория.
+
+```powershell
+python -m pip install -r stages/03-titanic/app/requirements.txt
+python stages/03-titanic/app/train.py ../../lab1/titanic_train.csv
+docker build -t inference-api:v3.0 stages/03-titanic/app
+
+# Для локального кластера k3d amo-lab6 и расположения репозитория из лабораторной
+../res/k3d.exe image import inference-api:v3.0 --cluster amo-lab6 --mode direct
+$env:KUBECONFIG = (Resolve-Path ../res/kubeconfig-k3d.yaml).Path
+kubectl apply -f stages/03-titanic/k8s/namespace.yaml
+kubectl apply -f stages/03-titanic/k8s/service.yaml -f stages/03-titanic/k8s/deployment.yaml
+kubectl rollout status deployment/inference-api -n ml-inference-student01
+
+Invoke-RestMethod http://127.0.0.1:18087/health
+$passenger = @{Pclass=1; Sex='female'; Age=29; SibSp=0; Parch=0; Fare=80} | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:18087/predict -Method Post -ContentType 'application/json' -Body $passenger
+```
